@@ -37,7 +37,7 @@ On Windows, run `photo2icon.exe` with the same arguments. Use `make clean` to re
 the built executable(s). Run regression tests after building with:
 
 ```sh
-PHOTO2ICON_BIN=./photo2icon python3 -m unittest discover -s tests -v
+PHOTO2ICON_BIN=./build/photo2icon python3 -m unittest discover -s tests -v
 ```
 
 The regression tests require Pillow (`python3 -m pip install Pillow`) in addition
