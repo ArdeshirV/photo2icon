@@ -7,17 +7,18 @@ import math
 import struct
 import sys
 from pathlib import Path
-
+from typing import Tuple
 
 MAX_IMAGE_PIXELS = 64 * 1024 * 1024
 MAX_IMAGE_DIMENSION = 32768
+ICON_SIZES = (256, 128, 64, 48, 32, 16)
 
 
-def round_half_up(value):
+def round_half_up(value: float) -> int:
     return math.floor(value + 0.5)
 
 
-def validate_dimensions(width, height):
+def validate_dimensions(width: int, height: int) -> None:
     if (not width or not height or width > MAX_IMAGE_DIMENSION
             or height > MAX_IMAGE_DIMENSION or width * height > MAX_IMAGE_PIXELS):
         raise ValueError("image dimensions exceed the supported limit")
@@ -34,7 +35,7 @@ class PngImage(ctypes.Structure):
     ]
 
 
-def png_rgba(path: Path):
+def png_rgba(path: Path) -> Tuple[int, int, bytes]:
     library = ctypes.util.find_library("png16") or ctypes.util.find_library("png")
     if not library:
         raise RuntimeError("libpng is required to read PNG images")
@@ -67,7 +68,7 @@ def png_rgba(path: Path):
         free(ctypes.byref(image))
 
 
-def image_rgba(path: Path):
+def image_rgba(path: Path) -> Tuple[int, int, bytes]:
     if path.suffix.lower() == ".png":
         return png_rgba(path)
     try:
@@ -82,7 +83,7 @@ def image_rgba(path: Path):
         return rgba.width, rgba.height, rgba.tobytes()
 
 
-def resize_rgba(src, sw, sh, dw, dh):
+def resize_rgba(src: bytes, sw: int, sh: int, dw: int, dh: int) -> bytes:
     # Area averaging when shrinking and bilinear interpolation when enlarging.
     output = bytearray(dw * dh * 4)
     scale_x, scale_y = sw / dw, sh / dh
@@ -130,7 +131,7 @@ def resize_rgba(src, sw, sh, dw, dh):
     return bytes(output)
 
 
-def fit_rgba(src, sw, sh, size):
+def fit_rgba(src: bytes, sw: int, sh: int, size: int) -> bytes:
     scale = size / max(sw, sh)
     width = max(1, round_half_up(sw * scale))
     height = max(1, round_half_up(sh * scale))
@@ -145,30 +146,28 @@ def fit_rgba(src, sw, sh, size):
     return bytes(canvas)
 
 
-def dib_image(rgba, size):
+def dib_image(rgba: bytes, size: int) -> bytes:
     # ICO DIB uses bottom-up BGRA pixels plus a 1-bit AND mask.
     xor = bytearray()
     mask = bytearray()
-    stride = (size * 4 + 3) & ~3
     mask_stride = ((size + 31) // 32) * 4
     for y in range(size - 1, -1, -1):
         row = bytearray()
         mask_row = bytearray(mask_stride)
         for x in range(size):
             i = (y * size + x) * 4
-            r, g, b, a = rgba[i:i+4]
+            r, g, b, a = rgba[i:i + 4]
             row.extend((b, g, r, a))
             if a < 128:
                 mask_row[x // 8] |= 0x80 >> (x % 8)
         xor.extend(row)
-        xor.extend(b'\0' * (stride - len(row)))
         mask.extend(mask_row)
     header = struct.pack('<IIIHHIIIIII', 40, size, size * 2, 1, 32, 0,
                          len(xor) + len(mask), 0, 0, 0, 0)
     return header + xor + mask
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="source PNG or JPEG image")
     parser.add_argument("output", nargs="?", type=Path,
@@ -181,7 +180,7 @@ def main(argv=None):
             raise ValueError("input must have a .png, .jpg, or .jpeg extension")
         sw, sh, pixels = image_rgba(source)
         validate_dimensions(sw, sh)
-        sizes = (256, 128, 64, 48, 32, 16)
+        sizes = ICON_SIZES
         base = fit_rgba(pixels, sw, sh, sizes[0])
         images = [(size, dib_image(
             base if size == sizes[0] else resize_rgba(base, sizes[0], sizes[0], size, size), size
